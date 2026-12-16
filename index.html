@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8cc68">
+  <meta name="description" content="Money Quest 生活理財冒險島：用購物、儲蓄與風險任務練習聰明理財。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
+  <title>Money Quest — 生活理財冒險島</title>
+  <link rel="preload" as="image" href="assets/renders/island_map.png">
+  <link rel="preload" as="image" href="assets/renders/shopping_village.png">
+  <link rel="preload" as="image" href="assets/renders/finance_forest.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#home" data-action="home" aria-label="Money Quest 首頁">
+        <span class="brand-mark" aria-hidden="true">🪙</span>
+        <span><strong>Money Quest</strong><small>生活理財冒險島</small></span>
+      </a>
+      <div class="header-actions">
+        <button class="sound-toggle" id="sound-toggle" data-action="toggle-sound" aria-pressed="true" aria-label="音效開啟">🔊 音效開</button>
+        <div class="top-status" id="top-status" aria-live="polite"></div>
+      </div>
+    </header>
+    <main id="app" tabindex="-1"></main>
+    <footer class="footer"><span>✨ 每一次選擇，都是理財練習</span><button class="text-button" data-action="reset">重設遊戲</button></footer>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="src/content.js"></script>
+  <script src="src/storage.js"></script>
+  <script src="src/story-system.js"></script>
+  <script src="src/npc-system.js"></script>
+  <script src="src/town-system.js"></script>
+  <script src="src/kingdom-system.js"></script>
+  <script src="src/minigames.js"></script>
+  <script src="src/meta-systems.js"></script>
+  <script src="src/glb-loader.js"></script>
+  <script src="src/character-models.js"></script>
+  <script src="src/character-preview.js"></script>
+  <script src="src/three-world.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>

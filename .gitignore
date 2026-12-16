@@ -1,0 +1,19 @@
+# Local secrets and credential files
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+secrets/
+
+# Editor, operating system, test and build artifacts
+.DS_Store
+Thumbs.db
+*.blend1
+*.blend2
+*.blend
+*.log
+node_modules/
+_site/
