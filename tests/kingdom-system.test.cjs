@@ -64,6 +64,21 @@ test("farm and cooking sales report profits after allocating real ingredient cos
   assert.equal(meal.profit,api.RECIPES.soup.sale-meal.costBasis);
 });
 
+test("kitchen cooking requires prepared ingredients and customer pricing can be retried", () => {
+  const { api, state } = kingdom(); state.profile.coins=100;
+  const missing=api.cook(state,"soup",{purchaseMissing:false});
+  assert.equal(missing.ok,false);assert.match(missing.reason,/投資花園|環保農田/);
+  state.kingdom.inventory.carrot=2;state.kingdom.inventoryCost.carrot=16;
+  const cooked=api.cook(state,"soup",{purchaseMissing:false});
+  assert.equal(cooked.ok,true);assert.equal(cooked.cost,0);assert.equal(state.kingdom.inventory.carrot,0);
+  const coins=state.profile.coins,stock=state.kingdom.inventory.soup;
+  const rejected=api.sellMeal(state,"soup",45);
+  assert.equal(rejected.sold,false);assert.equal(state.profile.coins,coins);assert.equal(state.kingdom.inventory.soup,stock);
+  assert.match(rejected.reason,/料理還留在架上/);
+  assert.equal(api.sellMeal(state,"soup",101).ok,false,"invalid prices are rejected");
+  const sale=api.sellMeal(state,"soup",30);
+  assert.equal(sale.sold,true);assert.equal(sale.price,30);assert.equal(sale.profit,14);assert.equal(state.profile.coins,coins+30);
+});
 test("shop shift prices change demand, shared wallet and profit, and settle only once", () => {
   const { api, state } = kingdom(); state.profile.coins=500;
   const date=new Date(2026,11,15), session=api.beginShopDay(state,date);
@@ -210,4 +225,37 @@ test("legacy progress and new kingdom profile both normalize", () => {
   assert.equal(normalized.player.name, "小勇者script"); assert.equal(normalized.player.color, "#aabbcc");
   assert.equal(normalized.kingdom.savings, 90); assert.deepEqual(Array.from(normalized.kingdom.ownedOutfits), ["cap"]);
   assert.deepEqual(Array.from(normalized.kingdom.unlockedRegions), ["village"]);
+});
+
+test("prepared kitchen stock is sold one customer at a time at player-set prices with its recorded cost", () => {
+  const { api, state } = kingdom();
+  state.profile.coins = 100;
+  state.kingdom.inventory.soup = 2;
+  state.kingdom.inventory.meal = 2;
+  state.kingdom.inventoryCost.soup = 13;
+  const session = api.beginShopDay(state, new Date(2026, 11, 16));
+  const remaining = { soup: 2, tart: 0 };
+  session.orders = session.orders.filter(order => { if (!remaining[order.recipe]) return false; remaining[order.recipe]--; return true; });
+  assert.equal(session.orders.length, 2);
+  const firstQuote = api.quoteShopOrder(session, session.orders[0]);
+  assert.equal(firstQuote.prepared, true);
+  assert.equal(firstQuote.ingredientsCost, 7);
+  const first = api.offerShopPrice(session, 25);
+  assert.equal(first.status, "sold");
+  assert.equal(first.price, 25);
+  assert.equal(first.cost, 7);
+  assert.equal(session.inventory.soup, 1);
+  const secondQuote = api.quoteShopOrder(session, session.orders[1]);
+  assert.equal(secondQuote.ingredientsCost, 6);
+  const second = api.offerShopPrice(session, 30);
+  assert.equal(second.status, "sold");
+  assert.equal(second.price, 30);
+  assert.equal(second.cost, 6);
+  const result = api.finishShopDay(state, session);
+  assert.equal(result.served, 2);
+  assert.equal(result.profit, 42);
+  assert.equal(state.kingdom.inventory.soup, 0);
+  assert.equal(state.kingdom.inventory.meal, 0);
+  assert.equal(state.kingdom.inventoryCost.soup, 0);
+  assert.equal(state.profile.coins, 155);
 });

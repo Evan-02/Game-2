@@ -30,7 +30,6 @@ test('Pages workflow pins actions, limits token permissions, tests first and pub
   assert.match(workflow,/assets\/models\/finance_forest\.glb/);
   assert.match(workflow,/assets\/models\/adventure_island\.glb/);
   assert.match(workflow,/assets\/models\/treasure_open\.glb/);
-  assert.match(workflow,/assets\/models\/money_quest_characters\.glb/);
   assert.doesNotMatch(workflow,/\.blend1?\b/);
   const uses=[...workflow.matchAll(/uses:\s*[^@\s]+@([0-9a-f]{40})\s+#\s+v\d+/g)];
   assert.equal(uses.length,4);

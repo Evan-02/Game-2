@@ -13,7 +13,6 @@ secrets/
 Thumbs.db
 *.blend1
 *.blend2
-*.blend
 *.log
 node_modules/
 _site/

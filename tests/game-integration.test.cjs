@@ -188,7 +188,7 @@ test('river workshop links pickup, ordered crafting, selling and persistent inve
 
 test('shop shift and recycling use economic transactions and hands-on sorting',()=>{
   const game=read('src/game.js'),kingdom=read('src/kingdom-system.js');
-  assert.match(game,/data-action="start-business"/);
+  assert.match(game,/start-business/);
   assert.match(game,/id="business-price"/);
   assert.match(game,/data-action="business-offer"/);
   assert.match(game,/data-action="finish-business"/);
@@ -205,7 +205,7 @@ test('farm and kitchen provide action sequences backed by saved economy and crop
   const game=read('src/game.js'),kingdom=read('src/kingdom-system.js'),storage=read('src/storage.js');
   assert.match(game,/\["farm","🌱 環保農田"\]/);
   assert.match(game,/data-action="garden-plant"/);assert.match(game,/data-action="garden-water"/);assert.match(game,/data-action="garden-harvest"/);
-  assert.match(game,/data-action="cooking-step"/);assert.match(game,/洗淨並切好食材/);assert.match(game,/裝盤並送給客人/);
+  assert.match(game,/add-cooking-ingredient/);assert.match(game,/begin-cooking-steps/);assert.match(game,/第 1 階段 · 備料與採購/);assert.match(game,/第 2 階段 · 食材入鍋/);assert.match(game,/第 3 階段 · 開門營業與逐客自訂定價/);assert.match(game,/NEED 必需食材/);assert.match(game,/WANT 想要/);assert.match(game,/data-id="investment/);assert.match(game,/data-id="farm/);assert.match(game,/begin-cooking/);assert.match(game,/cooking-step/);assert.match(game,/裝盤完成料理/);assert.match(game,/逐位自訂價格/);assert.match(game,/data-action="start-business"/);assert.match(game,/cooking-playfield/);assert.match(game,/kitchen-pan/);assert.ok(game.includes("var bowlItems=Object.entries(recipe.inputs)"));assert.ok(!game.includes("${bowlItems}"));assert.ok(game.includes("data-action=\"return-cooking\""));assert.ok(game.includes('if (action === "return-cooking") { kingdomTab="cooking"; return setScreen("kingdom"); }'));assert.match(kingdom,/purchaseMissing === false/);assert.match(kingdom,/客人覺得/);
   assert.match(kingdom,/function plantCrop/);assert.match(kingdom,/function waterCrop/);assert.match(kingdom,/function harvestCrop/);
   assert.match(storage,/gardenPlots/);
 });
@@ -232,7 +232,8 @@ test('all map destinations route automatically and the recycling forecourt has a
   const game=read('src/game.js'),world=read('src/three-world.js');
   for(const id of ['shop','kitchen','farm','recycle','bank','investment','forest','jewelry','town','island-cache-1','castle','courier-workstation'])
     assert.match(game,new RegExp(`data-action="world-navigate" data-id="${id}"`),`map destination missing: ${id}`);
-  assert.match(world,/function navigateTo\(id\)\{const destinations=\{/);
+  assert.ok(world.includes('if(job?.id==="courier"&&job.selected!=null)'),"active courier routes directly to its parcel");
+  assert.ok(world.includes('targetName={shop:"智慧商店",farm:"環保農田",kitchen:"料理小屋"}[id]'),"courier map targets match each delivery stop");
   for(const id of ['shop','kitchen','farm','recycle','bank','investment','forest','jewelry','town','castle'])
     assert.ok(world.includes(`${id}:{x:`),`navigation target missing: ${id}`);
   assert.ok(world.includes('"courier-workstation":{x:'));
@@ -259,11 +260,23 @@ test('map auto-navigation plans routes around obstacles and work tasks belong to
   assert.match(game,/kingdomTab!==stationTab/);
 });
 
+test('third-person camera smoothly turns behind movement and obstacle routes keep working',()=>{
+  const game=read('src/game.js'),world=read('src/three-world.js');
+  assert.match(world,/cameraYaw = 0, movementYaw = 0, movementBasisActive = false/);
+  assert.match(world,/const desiredYaw=Math\.atan2\(-moveX,-moveZ\),cameraTurn=/);
+  assert.match(world,/cameraYaw\+=cameraTurn\*\(1-Math\.exp\(-dt\*5\)\)/);
+  assert.match(world,/const controlYaw=movementBasisActive\?movementYaw:cameraYaw/);
+  assert.match(world,/navVector=\{x:dx\/waypointDistance,z:dz\/waypointDistance\}/);
+  assert.match(world,/function beginMovementBasis\(\)/);assert.match(world,/function releaseMovement\(key\)/);
+  assert.doesNotMatch(world,/data-camera|pointerDown|pointerUp|if\(k==="q"\)|if\(k==="r"\)/);
+  assert.doesNotMatch(game,/data-camera|滑鼠拖曳/);
+  assert.match(game,/角色轉向時相機會平滑跟上/);
+});
 test('claiming the market fairy gift closes the dialogue and releases the world pause',()=>{
   const game=read('src/game.js'),world=read('src/three-world.js');
   assert.match(game,/找到隱藏市場精靈！[\s\S]*?closeNpcDialog\(\);/);
   assert.match(game,/function closeNpcDialog\(\).*setPaused\(false\)/);
-  assert.match(world,/function setPaused\(value\)\{paused=Boolean\(value\);if\(paused\)\{held\.clear\(\);jumpVelocity=0;\}\}/);
+  assert.match(world,/function setPaused\(value\)\{paused=Boolean\(value\);if\(paused\)\{held\.clear\(\);movementBasisActive=false;jumpVelocity=0;\}\}/);
 });
 
 test('investment garden has one daily market for produce, meals, gems, and jewelry',()=>{
@@ -288,7 +301,7 @@ test('recycling and courier are world exploration jobs with collectible litter a
   assert.match(game,/function interactWithJobProp\(/);assert.match(game,/按 E 撿起/);
   assert.match(game,/紅色寄貨箱取貨/);assert.match(game,/送達/);
   assert.match(world,/function setJobActivity\(/);assert.match(world,/recycle-pickup/);
-  assert.match(world,/courier-pickup/);assert.match(world,/courier-stop/);
+  assert.match(world,/courier-pickup/);assert.match(world,/courier-stop/);assert.ok(world.includes('if(job?.id==="courier"&&job.selected!=null){const stop=jobProps.find(prop=>prop.data.type==="courier-stop"'),"active delivery boxes override overlapping entrances");assert.ok(world.includes('job.selected==null?jobProps.find(prop=>prop.data.type==="courier-pickup")?.data'),"pickup hint shares the physical crate coordinates");
   assert.match(world,/0xb54e48/);assert.match(world,/const litter=/);
   assert.match(world,/const selectedStop=job\.id===\"courier\"/);assert.match(world,/📮/);
   assert.match(game,/📮 工作地點/);

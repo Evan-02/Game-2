@@ -215,11 +215,12 @@
     k.lastMood = "excited";
     return { ok: true, crop, quantity: crop.yield, plotIndex: index };
   }
-  function cook(state, id) {
+  function cook(state, id, options = {}) {
     const k = ensure(state), recipe = RECIPES[id];
     if (!recipe) return { ok: false, reason: "找不到這道料理。" };
     const prices = rollMarket(state);
     const missingCost = Object.entries(recipe.inputs).reduce((sum,[good,qty])=>sum+Math.max(0,qty-k.inventory[good])*prices[good],0);
+    if (options.purchaseMissing === false && missingCost > 0) return { ok:false, reason:"食材不足；先到投資花園購買，或到環保農田收成。" };
     if (state.profile.coins < missingCost) return { ok: false, reason: `食材不足；今天採購還需要 ${missingCost} 枚金幣。` };
     state.profile.coins -= missingCost;
     let ingredientCost=0;
@@ -229,15 +230,16 @@
     k.inventoryCost[id] += ingredientCost;
     return { ok: true, cost: missingCost, ingredientCost, estimatedProfit: recipe.sale-ingredientCost, recipe };
   }
-  function sellMeal(state, id) {
-    const k = ensure(state);
-    id ||= k.inventory.tart > 0 ? "tart" : "soup";
-    const recipe = RECIPES[id];
+  function sellMeal(state, id, requestedPrice) {
+    const k = ensure(state), recipe = RECIPES[id];
     if (!recipe || k.inventory[id] < 1) return { ok: false, reason: "背包裡沒有這道料理。" };
+    if(requestedPrice!==undefined&&(!Number.isFinite(Number(requestedPrice))||Number(requestedPrice)<5||Number(requestedPrice)>100))return {ok:false,reason:"售價請設定在 5 到 100 元之間。"};
+    const requested=Number(requestedPrice),price=requestedPrice===undefined?recipe.sale:Math.max(5,Math.min(100,Math.round(requested/5)*5));
+    const maxPrice=Math.max(...SHOP_ORDERS.filter(order=>order.recipe===id).map(order=>order.maxPrice));
+    if(price>maxPrice)return {ok:true,sold:false,price,maxPrice,reason:`客人覺得 ${price} 元太貴，暫時沒有買。料理還留在架上；可降到 ${maxPrice} 元以下再試。`};
     const costBasis=Math.min(k.inventoryCost[id],Math.round(k.inventoryCost[id]/k.inventory[id]));
-    k.inventory[id]--; k.inventoryCost[id]-=costBasis;k.inventory.meal--; state.profile.coins += recipe.sale; return { ok: true, reward: recipe.sale, costBasis, profit: recipe.sale-costBasis };
-  }
-  function sortRecyclable(itemId, binId) {
+    k.inventory[id]--; k.inventoryCost[id]-=costBasis;k.inventory.meal--; state.profile.coins += price; return { ok: true, sold:true, reward: price, costBasis, profit: price-costBasis, price };
+  }  function sortRecyclable(itemId, binId) {
     const item=RECYCLABLES.find(entry=>entry.id===itemId);
     return item?{valid:true,correct:item.bin===binId,item,bin:RECYCLE_BINS.find(entry=>entry.id===binId)||null}:{valid:false,correct:false,item:null,bin:null};
   }
@@ -247,14 +249,20 @@
     const prices={...rollMarket(state,date)};
     const offset=Number(day.replaceAll("-",""))%SHOP_ORDERS.length;
     const orders=SHOP_ORDERS.slice(offset).concat(SHOP_ORDERS.slice(0,offset)).map(order=>({...order}));
-    return {ok:true,day,orders,index:0,prices,coins:state.profile.coins,inventory:{...k.inventory},grossRevenue:0,ingredientCost:0,cashSpent:0,profit:0,served:0,left:0,completed:false,committed:false,lastResult:null};
+    return {ok:true,day,orders,index:0,prices,coins:state.profile.coins,inventory:{...k.inventory},inventoryCost:{...k.inventoryCost},grossRevenue:0,ingredientCost:0,cashSpent:0,profit:0,served:0,left:0,completed:false,committed:false,lastResult:null};
   }
   function quoteShopOrder(session, order=session?.orders?.[session?.index]) {
     if(!session||!order)return null;
     const recipe=RECIPES[order.recipe];if(!recipe)return null;
+    const preparedCount=session.inventory[order.recipe]||0;
+    if(preparedCount>0){
+      const totalCost=session.inventoryCost?.[order.recipe]||0;
+      const costBasis=Math.min(totalCost,Math.round(totalCost/preparedCount));
+      return {ingredientsCost:costBasis,cashCost:0,costBasis,prepared:true,recipe};
+    }
     const ingredientsCost=Object.entries(recipe.inputs).reduce((sum,[good,qty])=>sum+qty*(session.prices[good]||0),0);
     const cashCost=Object.entries(recipe.inputs).reduce((sum,[good,qty])=>sum+Math.max(0,qty-(session.inventory[good]||0))*(session.prices[good]||0),0);
-    return {ingredientsCost,cashCost,recipe};
+    return {ingredientsCost,cashCost,prepared:false,recipe};
   }
   function offerShopPrice(session, value) {
     if(!session||session.completed||session.committed||!session.orders[session.index])return {ok:false,reason:"本次營業已結束。"};
@@ -264,7 +272,13 @@
     if(price>order.maxPrice){session.left++;session.lastResult={status:"left",order,price,reason:`${order.customer}覺得太貴，先去別家看看。沒有花掉食材。`};session.index++;if(session.index>=session.orders.length)session.completed=true;return {ok:true,...session.lastResult,finished:session.completed};}
     if(session.coins<quote.cashCost){session.left++;session.lastResult={status:"no-funds",order,price,reason:`金幣不足，還差 ${quote.cashCost-session.coins} 元補齊食材；客人先離開了。`};session.index++;if(session.index>=session.orders.length)session.completed=true;return {ok:true,...session.lastResult,finished:session.completed};}
     session.coins-=quote.cashCost;session.cashSpent+=quote.cashCost;
-    for(const [good,qty] of Object.entries(quote.recipe.inputs)){const missing=Math.max(0,qty-(session.inventory[good]||0));session.inventory[good]=(session.inventory[good]||0)+missing-qty;}
+    if(quote.prepared){
+      session.inventory[order.recipe]--;
+      session.inventory.meal=Math.max(0,(session.inventory.meal||0)-1);
+      session.inventoryCost[order.recipe]=Math.max(0,(session.inventoryCost?.[order.recipe]||0)-quote.costBasis);
+    }else{
+      for(const [good,qty] of Object.entries(quote.recipe.inputs)){const missing=Math.max(0,qty-(session.inventory[good]||0));session.inventory[good]=(session.inventory[good]||0)+missing-qty;}
+    }
     session.coins+=price;session.grossRevenue+=price;session.ingredientCost+=quote.ingredientsCost;session.profit+=price-quote.ingredientsCost;session.served++;
     const margin=price-quote.ingredientsCost;
     const reason=margin<0?`${order.customer}買下了！但今天食材估算成本 ${quote.ingredientsCost} 元、售價 ${price} 元，這單虧了 ${Math.abs(margin)} 元。`:
@@ -279,7 +293,7 @@
     if(!session?.completed||session.committed)return {ok:false,reason:"先完成所有客人的訂單。"};
     const k=ensure(state);
     if(k.business.lastBusinessDay===session.day)return {ok:false,reason:"今天的營業成果已經結算過。"};
-    k.inventory={...session.inventory};state.profile.coins=session.coins;
+    k.inventory={...session.inventory};k.inventoryCost={...session.inventoryCost};state.profile.coins=session.coins;
     k.business.lastBusinessDay=session.day;k.business.daysOperated++;
     k.business.ordersServed+=session.served;k.business.totalProfit+=session.profit;
     k.business.bestProfit=Math.max(k.business.bestProfit,session.profit);
